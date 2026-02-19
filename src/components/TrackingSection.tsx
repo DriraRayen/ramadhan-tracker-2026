@@ -1,33 +1,43 @@
 import { ReactNode } from "react";
 
 interface TrackingSectionProps {
-  title: string;
-  icon: string;
-  badge?: string;
-  children: ReactNode;
+   title: string;
+   icon: string;
+   badge?: string;
+   badgeColor?: "essential" | "bonus";
+   children: ReactNode;
 }
 
-const TrackingSection = ({ title, icon, badge, children }: TrackingSectionProps) => {
-  const badgeColor = badge === "أساسي" ? "bg-accent/10 text-accent" 
-    : badge === "مكافأة" ? "bg-highlight/10 text-highlight" 
-    : "bg-muted text-muted-foreground";
+const TrackingSection = ({
+   title,
+   icon,
+   badge,
+   badgeColor = "essential",
+   children,
+}: TrackingSectionProps) => {
+   const badgeStyles =
+      badgeColor === "essential"
+         ? "bg-accent/15 text-accent border border-accent/30"
+         : "bg-highlight/15 text-highlight border border-highlight/30";
 
-  return (
-    <div className="bg-card rounded-xl border border-border p-5">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold text-primary flex items-center gap-2">
-          <span>{icon}</span>
-          {title}
-        </h3>
-        {badge && (
-          <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${badgeColor}`}>
-            {badge}
-          </span>
-        )}
+   return (
+      <div className="bg-card rounded-2xl border border-border p-5 shadow-sm hover:shadow-md transition-shadow">
+         <div className="flex items-center justify-between mb-4">
+            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+               <span className="text-xl">{icon}</span>
+               {title}
+            </h3>
+            {badge && (
+               <span
+                  className={`text-xs font-bold px-3 py-1 rounded-full ${badgeStyles}`}
+               >
+                  {badge}
+               </span>
+            )}
+         </div>
+         <div className="space-y-1">{children}</div>
       </div>
-      <div className="space-y-0.5">{children}</div>
-    </div>
-  );
+   );
 };
 
 export default TrackingSection;

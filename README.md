@@ -1,22 +1,56 @@
-# Welcome to your Lovable project
+# Welcome to Ramadan Companion 🌙
 
-## Project info
+A comprehensive Ramadan tracking application with cloud sync, authentication, and progress monitoring.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## ✨ Features
+
+- 📊 **Daily Progress Tracking** - Prayers, Quran reading, Adhkar, good deeds
+- 🏆 **Leaderboard & Challenges** - Compete with family/friends
+- 📖 **Personal Quran Goals** - Set and track your Quran reading goals
+- 🌙 **Laylat al-Qadr Detection** - Special visual indicators for last 10 days
+- ☁️ **Cloud Sync** - Access your data from any device (optional)
+- 📱 **Offline First** - Works without internet, syncs when online
+- ⌨️ **Keyboard Shortcuts** - Navigate quickly with hotkeys
+- 🎯 **Admin Dashboard** - Track family/group progress
+
+## 🚀 Quick Start
+
+### Option 1: Local Only (No Setup Required)
+
+```sh
+# Install dependencies
+npm i
+
+# Start development server
+npm run dev
+```
+
+Your data will be saved in browser localStorage (device-specific).
+
+### Option 2: Cloud Sync (Recommended)
+
+For multi-device access and data backup:
+
+1. Follow the [**Database Setup Guide**](./SETUP_DATABASE.md)
+2. Create your `.env` file with Supabase credentials
+3. Run the app:
+
+```sh
+npm run dev
+```
+
+## 🗄️ Database Setup
+
+**See [SETUP_DATABASE.md](./SETUP_DATABASE.md) for complete instructions.**
+
+The app supports two modes:
+
+- **LocalStorage Mode** (default) - No setup required
+- **Supabase Mode** - Cloud sync across devices (free tier available)
 
 ## How can I edit this code?
 
-There are several ways of editing your application.
-
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
 **Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
 
 The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
 
@@ -59,15 +93,4 @@ This project is built with:
 - React
 - shadcn-ui
 - Tailwind CSS
-
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+- Supabase (optional, for cloud sync)

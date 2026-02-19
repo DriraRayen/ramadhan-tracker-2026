@@ -1,92 +1,145 @@
 export interface DayData {
-  prayers: { fajr: boolean; dhuhr: boolean; asr: boolean; maghrib: boolean; isha: boolean };
-  sunnah: { fajr: boolean; dhuhr: boolean; maghrib: boolean; isha: boolean; witr: boolean; taraweeh: boolean };
-  quran: { pages: number; memorization: boolean };
-  adhkar: { morning: boolean; evening: boolean };
-  goodDeeds: { sadaqa: boolean; duas: boolean };
-  discipline: { noBadHabits: boolean; sleptOnTime: boolean; hoursSleep: number };
+   prayers: {
+      fajr: boolean;
+      dhuhr: boolean;
+      asr: boolean;
+      maghrib: boolean;
+      isha: boolean;
+   };
+   sunnah: {
+      fajr: boolean;
+      dhuhr: boolean;
+      maghrib: boolean;
+      duha: boolean;
+      shafa: boolean;
+      witr: boolean;
+      taraweeh: boolean;
+      taraweehRakaas: number;
+   };
+   quran: { pages: number; memorization: boolean; verses: number };
+   adhkar: { morning: boolean; evening: boolean };
+   goodDeeds: { sadaqa: boolean; duas: boolean };
+   discipline: {
+      noBadHabits: boolean;
+      sleptOnTime: boolean;
+      hoursSleep: number;
+   };
 }
 
-// === Weighted Scoring System ===
-// Base score = 100 points for 100% completion
-// Level 1 (Core): 5 prayers × 10 = 50
-// Level 2 (Strong Sunnah): key sunnah (fajr,witr,taraweeh) × 5 = 15, adhkar × 5 = 10
-// Level 3 (Growth): Quran 80 pages = 20, no bad habits = 5
-// Base total = 100
+// === New Weighted Scoring System ===
+// ESSENTIAL items (required to reach 100%):
+// 1. الصلوات الخمس (5 prayers) = 5 × 10 = 50
+// 2. صلاة الضحى = 5
+// 3. سنة الفجر = 5
+// 4. سنة الظهر = 5
+// 5. سنة المغرب = 5
+// 6. التراويح = 5
+// 7. الشفع والوتر = 5
+// 8. أذكار الصباح = 5
+// 9. أذكار المساء = 5
+// 10. قراءة 20 صفحة على الأقل من القرآن = 10
+// TOTAL = 100 points
 
 const WEIGHTS = {
-  prayer: 10,        // Level 1 - each obligatory prayer
-  keySunnah: 5,      // Level 2 - fajr sunnah, witr, taraweeh
-  adhkar: 5,         // Level 2 - morning/evening
-  quranPerPage: 0.25,// Level 3 - per page (cap 80 pages = 20 pts for base)
-  noBadHabits: 5,    // Level 3
-  // Bonus only:
-  extraSunnah: 3,    // dhuhr, maghrib, isha sunnah
-  memorization: 5,
-  sadaqa: 3,
-  duas: 3,
-  sleptOnTime: 3,
+   // Essential (base score)
+   prayer: 10, // Each of 5 obligatory prayers
+   duha: 5, // Duha prayer
+   sunnahFajr: 5, // Fajr sunnah
+   sunnahDhuhr: 5, // Essential: Dhuhr sunnah
+   sunnahMaghrib: 5, // Essential: Maghrib sunnah
+   taraweeh: 5, // Taraweeh
+   shafaWitr: 5, // Shafa + Witr (combined)
+   adhkar: 5, // Each adhkar (morning/evening)
+   quranBase: 10, // Reading at least 20 pages
+
+   // Bonus only (don't affect 100%)
+   quranPerPageBonus: 0.5, // Extra pages beyond 20
+   memorization: 5,
+   versesPerVerse: 0.5, // Per verse memorized
+   sadaqa: 3,
+   duas: 3,
+   sleptOnTime: 3,
+   noBadHabits: 5,
 } as const;
 
-const QURAN_BASE_PAGES = 80;
-const QURAN_BASE_POINTS = QURAN_BASE_PAGES * WEIGHTS.quranPerPage; // 20
-
-export const BASE_MAX = 100; // 50 + 15 + 10 + 20 + 5
+const QURAN_ESSENTIAL_PAGES = 20; // Minimum pages for 100%
+export const BASE_MAX = 100;
 
 export interface ScoreResult {
-  baseScore: number;    // out of 100
-  bonusScore: number;   // extra points
-  totalScore: number;   // base + bonus
-  completionPct: number;// baseScore / BASE_MAX * 100, capped at 100
+   baseScore: number; // out of 100
+   bonusScore: number; // extra points
+   totalScore: number; // base + bonus
+   completionPct: number; // baseScore / BASE_MAX * 100, capped at 100
 }
 
 export function calculateScoreDetailed(data: DayData): ScoreResult {
-  let baseScore = 0;
-  let bonusScore = 0;
+   let baseScore = 0;
+   let bonusScore = 0;
 
-  // Level 1: Obligatory prayers (50 pts base)
-  Object.values(data.prayers).forEach((v) => { if (v) baseScore += WEIGHTS.prayer; });
+   // ESSENTIAL #1: 5 Obligatory prayers (50 pts)
+   Object.values(data.prayers).forEach((v) => {
+      if (v) baseScore += WEIGHTS.prayer;
+   });
 
-  // Level 2: Key sunnah (15 pts base)
-  if (data.sunnah.fajr) baseScore += WEIGHTS.keySunnah;
-  if (data.sunnah.witr) baseScore += WEIGHTS.keySunnah;
-  if (data.sunnah.taraweeh) baseScore += WEIGHTS.keySunnah;
+   // ESSENTIAL #2: صلاة الضحى (5 pts)
+   if (data.sunnah.duha) baseScore += WEIGHTS.duha;
 
-  // Level 2: Adhkar (10 pts base)
-  if (data.adhkar.morning) baseScore += WEIGHTS.adhkar;
-  if (data.adhkar.evening) baseScore += WEIGHTS.adhkar;
+   // ESSENTIAL #3: سنة الفجر (5 pts)
+   if (data.sunnah.fajr) baseScore += WEIGHTS.sunnahFajr;
 
-  // Level 3: Quran pages (20 pts base from first 80 pages)
-  const basePages = Math.min(data.quran.pages, QURAN_BASE_PAGES);
-  baseScore += basePages * WEIGHTS.quranPerPage;
+   // ESSENTIAL #4: سنة الظهر (5 pts)
+   if (data.sunnah.dhuhr) baseScore += WEIGHTS.sunnahDhuhr;
 
-  // Bonus from extra pages beyond 80
-  const extraPages = Math.max(0, data.quran.pages - QURAN_BASE_PAGES);
-  bonusScore += extraPages * WEIGHTS.quranPerPage;
+   // ESSENTIAL #5: سنة المغرب (5 pts)
+   if (data.sunnah.maghrib) baseScore += WEIGHTS.sunnahMaghrib;
 
-  // Level 3: No bad habits (5 pts base)
-  if (data.discipline.noBadHabits) baseScore += WEIGHTS.noBadHabits;
+   // ESSENTIAL #6: التراويح (5 pts)
+   if (data.sunnah.taraweeh) baseScore += WEIGHTS.taraweeh;
 
-  // === Bonus only ===
-  if (data.sunnah.dhuhr) bonusScore += WEIGHTS.extraSunnah;
-  if (data.sunnah.maghrib) bonusScore += WEIGHTS.extraSunnah;
-  if (data.sunnah.isha) bonusScore += WEIGHTS.extraSunnah;
-  if (data.quran.memorization) bonusScore += WEIGHTS.memorization;
-  if (data.goodDeeds.sadaqa) bonusScore += WEIGHTS.sadaqa;
-  if (data.goodDeeds.duas) bonusScore += WEIGHTS.duas;
-  if (data.discipline.sleptOnTime) bonusScore += WEIGHTS.sleptOnTime;
+   // ESSENTIAL #7: الشفع والوتر (5 pts - must have both checked)
+   if (data.sunnah.shafa && data.sunnah.witr) baseScore += WEIGHTS.shafaWitr;
 
-  const totalScore = baseScore + bonusScore;
-  const completionPct = Math.min(100, Math.round((baseScore / BASE_MAX) * 100));
+   // ESSENTIAL #8 & #9: أذكار الصباح والمساء (5 pts each)
+   if (data.adhkar.morning) baseScore += WEIGHTS.adhkar;
+   if (data.adhkar.evening) baseScore += WEIGHTS.adhkar;
 
-  return { baseScore, bonusScore, totalScore, completionPct };
+   // ESSENTIAL #10: قراءة 20 صفحة على الأقل (10 pts)
+   if (data.quran.pages >= QURAN_ESSENTIAL_PAGES) {
+      baseScore += WEIGHTS.quranBase;
+   } else {
+      // Partial credit for < 20 pages (proportional)
+      baseScore +=
+         (data.quran.pages / QURAN_ESSENTIAL_PAGES) * WEIGHTS.quranBase;
+   }
+
+   // === BONUS POINTS (don't affect 100%) ===
+
+   // Extra Quran pages beyond 20
+   const extraPages = Math.max(0, data.quran.pages - QURAN_ESSENTIAL_PAGES);
+   bonusScore += extraPages * WEIGHTS.quranPerPageBonus;
+
+   // Other bonuses
+   if (data.quran.memorization) bonusScore += WEIGHTS.memorization;
+   bonusScore += data.quran.verses * WEIGHTS.versesPerVerse;
+   if (data.goodDeeds.sadaqa) bonusScore += WEIGHTS.sadaqa;
+   if (data.goodDeeds.duas) bonusScore += WEIGHTS.duas;
+   if (data.discipline.sleptOnTime) bonusScore += WEIGHTS.sleptOnTime;
+   if (data.discipline.noBadHabits) bonusScore += WEIGHTS.noBadHabits;
+
+   const totalScore = baseScore + bonusScore;
+   const completionPct = Math.min(
+      100,
+      Math.round((baseScore / BASE_MAX) * 100),
+   );
+
+   return { baseScore, bonusScore, totalScore, completionPct };
 }
 
 // Legacy compat
 export function calculateScore(data: DayData): number {
-  return calculateScoreDetailed(data).totalScore;
+   return calculateScoreDetailed(data).totalScore;
 }
 
 export function getCompletionPercentage(data: DayData): number {
-  return calculateScoreDetailed(data).completionPct;
+   return calculateScoreDetailed(data).completionPct;
 }
