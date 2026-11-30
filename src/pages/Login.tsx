@@ -1,176 +1,125 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowLeft, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { login, register, isAuthenticated } from "../lib/auth";
+import { Brand } from "../components/AppShell";
+import ThemeToggle from "../components/ThemeToggle";
+import { isAuthenticated, login, register } from "../lib/auth";
 import { USE_SUPABASE } from "../lib/supabase";
 
-const Login = () => {
-   const [isLoginMode, setIsLoginMode] = useState(true);
+export default function Login() {
+   const [isLogin, setIsLogin] = useState(true);
    const [username, setUsername] = useState("");
    const [password, setPassword] = useState("");
    const [displayName, setDisplayName] = useState("");
+   const [showPassword, setShowPassword] = useState(false);
    const [error, setError] = useState("");
+   const [notice, setNotice] = useState("");
    const [loading, setLoading] = useState(false);
    const navigate = useNavigate();
 
    useEffect(() => {
-      if (isAuthenticated()) {
-         navigate("/");
-      }
+      if (isAuthenticated()) navigate("/", { replace: true });
    }, [navigate]);
 
-   const handleLogin = async (e: React.FormEvent) => {
-      e.preventDefault();
+   const handleSubmit = async (event: FormEvent) => {
+      event.preventDefault();
       setError("");
+      setNotice("");
       setLoading(true);
 
       try {
-         const user = await login(username, password);
-         if (user) {
-            navigate("/");
-         } else {
-            setError("اسم المستخدم أو كلمة المرور غير صحيحة");
-         }
-      } catch (err) {
-         setError("حدث خطأ أثناء تسجيل الدخول");
-      } finally {
-         setLoading(false);
-      }
-   };
-
-   const handleRegister = async (e: React.FormEvent) => {
-      e.preventDefault();
-      setError("");
-      setLoading(true);
-
-      if (!username || !password || !displayName) {
-         setError("الرجاء ملء جميع الحقول");
-         setLoading(false);
-         return;
-      }
-
-      try {
-         const success = await register(username, password, displayName);
-         if (success) {
-            if (USE_SUPABASE) {
-               setError("");
-               setIsLoginMode(true);
-               setPassword("");
-               alert("تم إنشاء الحساب بنجاح! الرجاء تسجيل الدخول.");
-            } else {
-               const user = await login(username, password);
-               if (user) {
-                  navigate("/");
-               }
+         if (!isLogin) {
+            const created = await register(username, password, displayName);
+            if (!created) {
+               setError("تعذّر إنشاء الحساب. تأكّد من أن اسم المستخدم متاح.");
+               return;
             }
-         } else {
-            setError("اسم المستخدم موجود مسبقاً");
+            if (USE_SUPABASE) {
+               setPassword("");
+               setShowPassword(false);
+               setIsLogin(true);
+               setNotice("تم إنشاء الحساب. يمكنك تسجيل الدخول الآن.");
+               return;
+            }
          }
-      } catch (err) {
-         setError("حدث خطأ أثناء إنشاء الحساب");
+
+         const user = await login(username, password);
+         if (user) navigate("/", { replace: true });
+         else setError("اسم المستخدم أو كلمة المرور غير صحيحة.");
+      } catch {
+         setError(isLogin ? "حدث خطأ أثناء تسجيل الدخول." : "حدث خطأ أثناء إنشاء الحساب.");
       } finally {
          setLoading(false);
       }
    };
 
    return (
-      <div className="min-h-screen bg-background flex items-center justify-center px-4">
-         <div className="max-w-md w-full">
-            <div className="bg-card rounded-2xl border-2 border-border p-8 shadow-lg">
-               <div className="text-center mb-8">
-                  <h1 className="text-3xl font-black text-foreground mb-2">
-                     🌙 رفيق رمضان
-                  </h1>
-                  <p className="text-muted-foreground">
-                     {isLoginMode ? "تسجيل الدخول" : "إنشاء حساب جديد"}
-                  </p>
-               </div>
+      <main className="login-page">
+         <section className="login-form-side">
+            <div className="login-form-wrap">
+               <div className="login-brand-row"><Brand /><ThemeToggle /></div>
+               <header className="login-heading">
+                  <h1>{isLogin ? "أهلًا بعودتك" : "أنشئ حسابك"}</h1>
+                  <p>{isLogin ? "سجّل دخولك لمتابعة عباداتك وإنجازاتك." : "ابدأ بتسجيل عباداتك اليومية وحدّد هدفك للقرآن."}</p>
+               </header>
 
-               <form
-                  onSubmit={isLoginMode ? handleLogin : handleRegister}
-                  className="space-y-4"
-               >
-                  <div>
-                     <label className="block text-sm font-bold text-foreground mb-2">
-                        اسم المستخدم
+               <form className="login-form" onSubmit={handleSubmit}>
+                  <label className="form-field" htmlFor="username">
+                     <span>اسم المستخدم</span>
+                     <span className="login-input">
+                        <UserRound aria-hidden="true" size={18} />
+                        <input id="username" autoComplete="username" dir="auto" value={username}
+                           onChange={(event) => setUsername(event.target.value)} placeholder="أدخل اسم المستخدم" required />
+                     </span>
+                  </label>
+                  {!isLogin && (
+                     <label className="form-field" htmlFor="display-name">
+                        <span>الاسم الظاهر</span>
+                        <span className="login-input">
+                           <UserRound aria-hidden="true" size={18} />
+                           <input id="display-name" autoComplete="nickname" value={displayName}
+                              onChange={(event) => setDisplayName(event.target.value)} placeholder="أدخل اسمك" required />
+                        </span>
                      </label>
-                     <input
-                        type="text"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        className="w-full px-4 py-3 rounded-lg border-2 border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-                        placeholder="أدخل اسم المستخدم"
-                        required
-                     />
-                  </div>
-
-                  {!isLoginMode && (
-                     <div>
-                        <label className="block text-sm font-bold text-foreground mb-2">
-                           الاسم الظاهر
-                        </label>
-                        <input
-                           type="text"
-                           value={displayName}
-                           onChange={(e) => setDisplayName(e.target.value)}
-                           className="w-full px-4 py-3 rounded-lg border-2 border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-                           placeholder="أدخل اسمك"
-                           required={!isLoginMode}
-                        />
-                     </div>
                   )}
-
-                  <div>
-                     <label className="block text-sm font-bold text-foreground mb-2">
-                        كلمة المرور
-                     </label>
-                     <input
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full px-4 py-3 rounded-lg border-2 border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-                        placeholder="أدخل كلمة المرور"
-                        required
-                     />
-                  </div>
-
-                  {error && (
-                     <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-3">
-                        <p className="text-destructive text-sm font-medium text-center">
-                           {error}
-                        </p>
+                  <div className="form-field">
+                     <label htmlFor="password">كلمة المرور</label>
+                     <div className="login-input">
+                        <LockKeyhole aria-hidden="true" size={18} />
+                        <input id="password" type={showPassword ? "text" : "password"} dir="auto"
+                           autoComplete={isLogin ? "current-password" : "new-password"} value={password}
+                           onChange={(event) => setPassword(event.target.value)} placeholder="أدخل كلمة المرور" required />
+                        <button type="button" className="icon-button" onClick={() => setShowPassword(!showPassword)}
+                           aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>
+                           {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
                      </div>
-                  )}
-
-                  <button
-                     type="submit"
-                     disabled={loading}
-                     className="w-full bg-accent text-accent-foreground font-bold py-3 rounded-lg hover:bg-accent/90 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                     {loading
-                        ? "جاري المعالجة..."
-                        : isLoginMode
-                          ? "تسجيل الدخول"
-                          : "إنشاء حساب"}
+                  </div>
+                  {error && <p className="form-error" role="alert">{error}</p>}
+                  {notice && <p className="form-notice" role="status">{notice}</p>}
+                  <button type="submit" className="primary-button" disabled={loading}>
+                     {loading ? "يرجى الانتظار…" : isLogin ? "تسجيل الدخول" : "إنشاء الحساب"}
+                     <ArrowLeft size={18} aria-hidden="true" />
                   </button>
                </form>
-
-               <div className="mt-6 text-center">
-                  <button
-                     onClick={() => {
-                        setIsLoginMode(!isLoginMode);
-                        setError("");
-                     }}
-                     className="text-accent hover:underline text-sm font-medium"
-                  >
-                     {isLoginMode
-                        ? "ليس لديك حساب؟ سجل الآن"
-                        : "لديك حساب؟ سجل دخولك"}
-                  </button>
-               </div>
+               <p className="login-switch">
+                  {isLogin ? "ليس لديك حساب؟" : "لديك حساب؟"}{" "}
+                  <button type="button" disabled={loading} onClick={() => {
+                     setIsLogin(!isLogin);
+                     setShowPassword(false);
+                     setError("");
+                     setNotice("");
+                  }}>{isLogin ? "أنشئ حسابًا" : "سجّل الدخول"}</button>
+               </p>
             </div>
-         </div>
-      </div>
+         </section>
+         <section className="login-hero">
+            <div className="login-hero-copy">
+               <p>رفيق رمضان</p>
+               <h2>رمضان مبارك</h2>
+               <p>تابع صلواتك، وسجّل تلاوتك، وراجع تقدّمك يومًا بيوم.</p>
+            </div>
+         </section>
+      </main>
    );
-};
-
-export default Login;
+}

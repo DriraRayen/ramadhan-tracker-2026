@@ -1,3 +1,6 @@
+import { useId } from "react";
+import { Minus, Plus } from "lucide-react";
+
 interface NumberInputProps {
    label: string;
    value: number;
@@ -7,31 +10,20 @@ interface NumberInputProps {
    step?: number;
 }
 
-const NumberInput = ({
-   label,
-   value,
-   onChange,
-   min = 0,
-   max = 100,
-   step = 1,
-}: NumberInputProps) => {
+export default function NumberInput({ label, value, onChange, min = 0, max = 100, step = 1 }: NumberInputProps) {
+   const id = useId();
+   const changeValue = (next: number) => onChange(Math.min(max, Math.max(min, next)));
+
    return (
-      <div className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-muted/30 transition-colors">
-         <span className="text-sm text-foreground font-medium">{label}</span>
-         <input
-            type="number"
-            value={value}
-            onChange={(e) => {
-               const v = parseFloat(e.target.value) || 0;
-               onChange(Math.min(max, Math.max(min, v)));
-            }}
-            min={min}
-            max={max}
-            step={step}
-            className="w-24 h-9 text-center text-sm font-bold rounded-lg border-2 border-border bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent transition-all"
-         />
+      <div className="number-row">
+         <label htmlFor={id}>{label}</label>
+         <div className="stepper" dir="ltr">
+            <button type="button" disabled={value <= min} aria-label={"تقليل " + label} onClick={() => changeValue(value - step)}><Minus size={16} /></button>
+            <input id={id} type="number" inputMode={step < 1 ? "decimal" : "numeric"} value={value}
+               min={min} max={max} step="any"
+               onChange={(event) => changeValue(event.target.valueAsNumber || 0)} />
+            <button type="button" disabled={value >= max} aria-label={"زيادة " + label} onClick={() => changeValue(value + step)}><Plus size={16} /></button>
+         </div>
       </div>
    );
-};
-
-export default NumberInput;
+}

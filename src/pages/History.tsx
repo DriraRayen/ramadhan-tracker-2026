@@ -1,8 +1,11 @@
-import { useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { loadAllDays } from "../lib/storage";
-import { calculateScoreDetailed, DayData } from "../lib/scoring";
-import { getCurrentUser, logout, isAdmin as checkIsAdmin } from "../lib/auth";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { BookOpen, BookOpenText, CalendarDays, ChartNoAxesCombined, Moon, Star, Sunset } from "lucide-react";
+import AppShell from "../components/AppShell";
+import { useTrackerDays } from "../hooks/use-tracker-days";
+import { loadReflections } from "../lib/reflections";
+import { calculateScoreDetailed, fastingLabels, hasDayLog, hasWorshipLog } from "../lib/scoring";
+import { getTodayKey } from "../lib/storage";
 import {
    ChartContainer,
    ChartTooltip,
@@ -15,9 +18,7 @@ import {
    YAxis,
    LineChart,
    Line,
-   ResponsiveContainer,
    CartesianGrid,
-   Legend,
    Area,
    AreaChart,
    RadarChart,
@@ -28,75 +29,63 @@ import {
 } from "recharts";
 
 const History = () => {
-   const navigate = useNavigate();
-   const currentUser = getCurrentUser();
-   const isUserAdmin = checkIsAdmin();
-
-   const handleLogout = () => {
-      logout();
-      navigate("/login");
-   };
+   const { days: allDays, loading } = useTrackerDays();
+   const [reflections] = useState(loadReflections);
+   const [params, setParams] = useSearchParams();
+   const period = params.get("period") === "all" ? "all" : "recent";
 
    const {
-      rows,
+      records,
       bestDay,
       weeklyAvg,
       totalPages,
       avgSleep,
+      fastingDays,
+      reflectionDays,
       chartData,
       weeklyChartData,
       radarData,
       completionData,
    } = useMemo(() => {
-      const allDays = loadAllDays();
-      const today = new Date();
-      const rows: {
-         date: string;
-         total: number;
-         base: number;
-         bonus: number;
-         completion: number;
-         hours: number;
-         pages: number;
-         prayers: number;
-         adhkar: number;
-      }[] = [];
+      const today = getTodayKey();
+      const dayMs = 86_400_000;
+      const recentStart = new Date(Date.parse(today) - 29 * dayMs).toISOString().slice(0, 10);
+      const weekStart = new Date(Date.parse(today) - 6 * dayMs).toISOString().slice(0, 10);
+      const loggedDates = Object.keys(allDays).filter((date) => hasDayLog(allDays[date]));
+      const dates = [...new Set([...loggedDates, ...Object.keys(reflections)])]
+         .filter((date) => period === "all" || (date >= recentStart && date <= today))
+         .sort((a, b) => b.localeCompare(a));
 
-      for (let i = 0; i < 30; i++) {
-         const d = new Date(today);
-         d.setDate(d.getDate() - i);
-         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-         const dayData: DayData | undefined = allDays[key];
-
-         if (dayData) {
-            const s = calculateScoreDetailed(dayData);
-            const prayersCount = Object.values(dayData.prayers).filter(
-               Boolean,
-            ).length;
-            const adhkarCount = Object.values(dayData.adhkar).filter(
-               Boolean,
-            ).length;
-
-            rows.push({
-               date: key,
-               total: s.totalScore,
-               base: s.baseScore,
-               bonus: s.bonusScore,
-               completion: s.completionPct,
-               hours: dayData.discipline.hoursSleep,
-               pages: dayData.quran.pages,
-               prayers: prayersCount,
-               adhkar: adhkarCount,
-            });
-         }
-      }
+      const records = dates.map((date) => {
+         const day = allDays[date];
+         const score = day && hasWorshipLog(day) ? calculateScoreDetailed(day) : null;
+         return {
+            date,
+            fasting: day?.fasting,
+            hasReflection: Boolean(reflections[date]),
+            activity: day && score ? {
+               date,
+               total: score.totalScore,
+               base: score.baseScore,
+               bonus: score.bonusScore,
+               completion: score.completionPct,
+               hours: day.discipline.hoursSleep,
+               pages: day.quran.pages,
+               prayers: Object.values(day.prayers).filter(Boolean).length,
+               adhkar: Object.values(day.adhkar).filter(Boolean).length,
+            } : null,
+         };
+      });
+      const rows = records.flatMap(({ activity }) => activity ? [activity] : []);
+      const fastingDays = records.filter(({ fasting }) => fasting === "fasted").length;
+      const reflectionDays = records.filter(({ hasReflection }) => hasReflection).length;
 
       const bestDay =
          rows.length > 0
             ? rows.reduce((a, b) => (b.total > a.total ? b : a)).date
             : null;
 
-      const lastWeek = rows.slice(0, 7);
+      const lastWeek = rows.filter(({ date }) => date >= weekStart && date <= today);
       const weeklyAvg =
          lastWeek.length > 0
             ? Math.round(
@@ -104,7 +93,7 @@ const History = () => {
                     lastWeek.length) *
                     10,
               ) / 10
-            : 0;
+            : null;
 
       const totalPages = rows.reduce((sum, r) => sum + r.pages, 0);
       const avgSleep =
@@ -123,7 +112,7 @@ const History = () => {
 
       // Chart data (reversed for chronological order)
       const chartData = [...rows].reverse().map((r) => ({
-         date: r.date.slice(5), // MM-DD
+         date: period === "all" ? r.date : r.date.slice(5),
          الأساسي: Math.round(r.base),
          المكافآت: Math.round(r.bonus),
          المجموع: Math.round(r.total),
@@ -131,38 +120,24 @@ const History = () => {
 
       // Completion percentage over time
       const completionData = [...rows].reverse().map((r) => ({
-         date: r.date.slice(5),
+         date: period === "all" ? r.date : r.date.slice(5),
          الإنجاز: r.completion,
       }));
 
-      // Weekly averages
-      const weeks: {
-         label: string;
-         avg: number;
-         pages: number;
-         sleep: number;
-         completion: number;
-      }[] = [];
-      for (let i = 0; i < rows.length; i += 7) {
-         const chunk = rows.slice(i, i + 7);
-         if (chunk.length > 0) {
-            weeks.push({
-               label: `أسبوع ${weeks.length + 1}`,
-               avg: Math.round(
-                  chunk.reduce((s, r) => s + r.total, 0) / chunk.length,
-               ),
-               pages: chunk.reduce((s, r) => s + r.pages, 0),
-               sleep:
-                  Math.round(
-                     (chunk.reduce((s, r) => s + r.hours, 0) / chunk.length) *
-                        10,
-                  ) / 10,
-               completion: Math.round(
-                  chunk.reduce((s, r) => s + r.completion, 0) / chunk.length,
-               ),
-            });
-         }
+      const byWeek = new Map<string, typeof rows>();
+      for (const row of rows) {
+         const date = new Date(row.date);
+         const sinceMonday = (date.getUTCDay() + 6) % 7;
+         const monday = new Date(date.getTime() - sinceMonday * dayMs).toISOString().slice(0, 10);
+         const week = byWeek.get(monday) ?? [];
+         week.push(row);
+         byWeek.set(monday, week);
       }
+      const weeks = [...byWeek.entries()].reverse().map(([monday, week]) => ({
+         label: period === "all" ? monday : monday.slice(5),
+         avg: Math.round(week.reduce((sum, row) => sum + row.total, 0) / week.length),
+         completion: Math.round(week.reduce((sum, row) => sum + row.completion, 0) / week.length),
+      }));
 
       // Radar chart - average performance across categories
       const radarData =
@@ -218,24 +193,27 @@ const History = () => {
             : [];
 
       return {
-         rows,
+         records,
          bestDay,
          weeklyAvg,
          totalPages,
          avgSleep,
+         fastingDays,
+         reflectionDays,
          chartData,
-         weeklyChartData: weeks.reverse(),
+         weeklyChartData: weeks,
          radarData,
          completionData,
       };
-   }, []);
+   }, [allDays, period, reflections]);
 
    const formatDate = (key: string) => {
       const d = new Date(key + "T00:00:00");
-      return d.toLocaleDateString("ar-SA", {
+      return d.toLocaleDateString("ar-TN-u-ca-gregory", {
          month: "short",
          day: "numeric",
          weekday: "short",
+         year: period === "all" ? "numeric" : undefined,
       });
    };
 
@@ -260,150 +238,118 @@ const History = () => {
    };
 
    return (
-      <div className="min-h-screen bg-background">
-         <div className="max-w-4xl mx-auto px-4 py-6">
-            <div className="flex items-center justify-between mb-6">
+      <AppShell>
+         <div className="page-wrap history-page">
+            <header className="page-heading">
                <div>
-                  <h1 className="text-2xl font-bold text-foreground">
-                     📊 السجل والإحصائيات
-                  </h1>
-                  <p className="text-sm text-muted-foreground">
-                     {currentUser?.displayName} - تحليل شامل لأدائك في رمضان
-                  </p>
+                  <h1>سجل الإنجاز</h1>
+                  <p>راجع عباداتك وصيامك وتأمّلاتك.</p>
                </div>
-               <div className="flex gap-2">
-                  <Link
-                     to="/"
-                     className="text-sm font-medium text-primary hover:text-primary/80 px-4 py-2 rounded-lg bg-secondary transition-colors"
-                  >
-                     🏠 اليوم
-                  </Link>
-                  {isUserAdmin && (
-                     <Link
-                        to="/admin"
-                        className="text-sm font-medium text-accent hover:text-accent/80 px-4 py-2 rounded-lg bg-accent/10 transition-colors"
-                     >
-                        👑 الإدارة
-                     </Link>
-                  )}
-                  <button
-                     onClick={handleLogout}
-                     className="text-sm font-medium text-destructive hover:text-destructive/80 px-4 py-2 rounded-lg bg-destructive/10 transition-colors"
-                  >
-                     🚪 خروج
-                  </button>
-               </div>
-            </div>
+               <fieldset className="segmented-control history-period surface">
+                  <legend className="sr-only">الفترة المعروضة في السجل</legend>
+                  <label>
+                     <input className="sr-only" type="radio" name="period" checked={period === "recent"} onChange={() => setParams({}, { replace: true })} />
+                     <span>آخر 30 يومًا</span>
+                  </label>
+                  <label>
+                     <input className="sr-only" type="radio" name="period" checked={period === "all"} onChange={() => setParams({ period: "all" }, { replace: true })} />
+                     <span>كل الأيام</span>
+                  </label>
+               </fieldset>
+            </header>
 
-            {rows.length === 0 ? (
-               <div className="text-center py-20 bg-card rounded-2xl border border-border">
-                  <span className="text-6xl mb-4 block">📝</span>
-                  <p className="text-foreground text-lg font-bold mb-2">
-                     لا توجد بيانات بعد
-                  </p>
-                  <p className="text-muted-foreground text-sm">
-                     ابدأ رحلتك الروحانية اليوم وتتبع تقدمك!
-                  </p>
+            {loading && records.length === 0 ? (
+               <div className="surface empty-state" role="status">جارٍ تحميل السجل…</div>
+            ) : records.length === 0 ? (
+               <div className="surface empty-state">
+                  <span className="section-icon" aria-hidden="true"><CalendarDays size={24} /></span>
+                  <h2>{period === "recent" ? "لا توجد أيام مسجّلة خلال آخر 30 يومًا" : "لا توجد أيام مسجّلة"}</h2>
+                  <p>سجّل عباداتك أو تأمّلاتك اليومية لعرضها هنا.</p>
+                  <Link to="/" className="primary-button">اذهب إلى المتابعة اليومية</Link>
                </div>
             ) : (
                <>
                   {/* Summary Cards */}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+                  <div className="stats-grid history-stats">
                      <StatCard
                         label="أفضل يوم"
                         value={bestDay ? formatDate(bestDay) : "—"}
-                        icon="⭐"
+                        icon={<Star size={19} />}
                      />
                      <StatCard
-                        label="المعدل الأسبوعي"
-                        value={`${weeklyAvg}`}
-                        icon="📈"
+                        label="متوسط آخر 7 أيام"
+                        value={weeklyAvg === null ? "—" : String(weeklyAvg)}
+                        icon={<ChartNoAxesCombined size={19} />}
                      />
                      <StatCard
                         label="إجمالي الصفحات"
                         value={`${totalPages}`}
-                        icon="📖"
+                        icon={<BookOpen size={19} />}
                      />
                      <StatCard
                         label="معدل النوم"
                         value={`${avgSleep} س`}
-                        icon="😴"
+                        icon={<Moon size={19} />}
                      />
+                     <StatCard label="أيام الصيام" value={String(fastingDays)} icon={<Sunset size={19} />} />
+                     <StatCard label="أيام التأمّل" value={String(reflectionDays)} icon={<BookOpenText size={19} />} />
                   </div>
 
                   {/* Main Charts Grid */}
-                  <div className="grid md:grid-cols-2 gap-4 mb-4">
-                     {/* Daily Score Breakdown */}
+                  <div className="history-charts">
                      {chartData.length > 1 && (
-                        <div className="bg-card rounded-2xl border border-border p-5 shadow-sm">
-                           <h3 className="text-base font-bold text-foreground mb-4 flex items-center gap-2">
-                              <span>📊</span> النقاط اليومية
+                        <div className="surface chart-card">
+                           <h3 className="text-base font-black text-foreground mb-4 flex items-center gap-2">
+                              النقاط اليومية
                            </h3>
                            <ChartContainer
                               config={chartConfig}
                               className="h-[240px] w-full"
                            >
                               <AreaChart data={chartData}>
-                                 <CartesianGrid
-                                    strokeDasharray="3 3"
-                                    opacity={0.2}
-                                 />
-                                 <XAxis
-                                    dataKey="date"
-                                    tick={{ fontSize: 10 }}
-                                 />
+                                 <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
+                                 <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                                  <YAxis tick={{ fontSize: 10 }} />
-                                 <ChartTooltip
-                                    content={<ChartTooltipContent />}
-                                 />
+                                 <ChartTooltip content={<ChartTooltipContent />} />
                                  <Area
+                                    isAnimationActive={false}
                                     type="monotone"
                                     dataKey="الأساسي"
                                     stackId="1"
                                     stroke="hsl(var(--accent))"
                                     fill="hsl(var(--accent))"
-                                    fillOpacity={0.6}
+                                    fillOpacity={0.5}
                                  />
                                  <Area
+                                    isAnimationActive={false}
                                     type="monotone"
                                     dataKey="المكافآت"
                                     stackId="1"
                                     stroke="hsl(var(--highlight))"
                                     fill="hsl(var(--highlight))"
-                                    fillOpacity={0.6}
+                                    fillOpacity={0.5}
                                  />
                               </AreaChart>
                            </ChartContainer>
                         </div>
                      )}
 
-                     {/* Completion Percentage Trend */}
                      {completionData.length > 1 && (
-                        <div className="bg-card rounded-2xl border border-border p-5 shadow-sm">
-                           <h3 className="text-base font-bold text-foreground mb-4 flex items-center gap-2">
-                              <span>📈</span> نسبة الإنجاز اليومية
+                        <div className="surface chart-card">
+                           <h3 className="text-base font-black text-foreground mb-4 flex items-center gap-2">
+                              نسبة الإنجاز اليومية
                            </h3>
                            <ChartContainer
                               config={completionConfig}
                               className="h-[240px] w-full"
                            >
                               <LineChart data={completionData}>
-                                 <CartesianGrid
-                                    strokeDasharray="3 3"
-                                    opacity={0.2}
-                                 />
-                                 <XAxis
-                                    dataKey="date"
-                                    tick={{ fontSize: 10 }}
-                                 />
-                                 <YAxis
-                                    domain={[0, 100]}
-                                    tick={{ fontSize: 10 }}
-                                 />
-                                 <ChartTooltip
-                                    content={<ChartTooltipContent />}
-                                 />
+                                 <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
+                                 <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                                 <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
+                                 <ChartTooltip content={<ChartTooltipContent />} />
                                  <Line
+                                    isAnimationActive={false}
                                     type="monotone"
                                     dataKey="الإنجاز"
                                     stroke="hsl(var(--accent))"
@@ -416,51 +362,32 @@ const History = () => {
                      )}
                   </div>
 
-                  {/* Weekly Performance & Radar */}
-                  <div className="grid md:grid-cols-2 gap-4 mb-4">
-                     {/* Weekly Trends */}
+                  <div className="history-charts">
                      {weeklyChartData.length > 0 && (
-                        <div className="bg-card rounded-2xl border border-border p-5 shadow-sm">
-                           <h3 className="text-base font-bold text-foreground mb-4 flex items-center gap-2">
-                              <span>📅</span> الأداء الأسبوعي
+                        <div className="surface chart-card">
+                           <h3 className="text-base font-black text-foreground mb-4 flex items-center gap-2">
+                              الأداء الأسبوعي
                            </h3>
                            <ChartContainer
                               config={weeklyConfig}
                               className="h-[240px] w-full"
                            >
                               <BarChart data={weeklyChartData}>
-                                 <CartesianGrid
-                                    strokeDasharray="3 3"
-                                    opacity={0.2}
-                                 />
-                                 <XAxis
-                                    dataKey="label"
-                                    tick={{ fontSize: 10 }}
-                                 />
+                                 <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
+                                 <XAxis dataKey="label" tick={{ fontSize: 10 }} />
                                  <YAxis tick={{ fontSize: 10 }} />
-                                 <ChartTooltip
-                                    content={<ChartTooltipContent />}
-                                 />
-                                 <Bar
-                                    dataKey="avg"
-                                    fill="hsl(var(--accent))"
-                                    radius={[8, 8, 0, 0]}
-                                 />
-                                 <Bar
-                                    dataKey="completion"
-                                    fill="hsl(var(--highlight))"
-                                    radius={[8, 8, 0, 0]}
-                                 />
+                                 <ChartTooltip content={<ChartTooltipContent />} />
+                                 <Bar isAnimationActive={false} dataKey="avg" fill="hsl(var(--accent))" radius={[8, 8, 0, 0]} />
+                                 <Bar isAnimationActive={false} dataKey="completion" fill="hsl(var(--highlight))" radius={[8, 8, 0, 0]} />
                               </BarChart>
                            </ChartContainer>
                         </div>
                      )}
 
-                     {/* Radar Chart - Performance Balance */}
                      {radarData.length > 0 && (
-                        <div className="bg-card rounded-2xl border border-border p-5 shadow-sm">
-                           <h3 className="text-base font-bold text-foreground mb-4 flex items-center gap-2">
-                              <span>🎯</span> توازن الأداء
+                        <div className="surface chart-card">
+                           <h3 className="text-base font-black text-foreground mb-4 flex items-center gap-2">
+                              توازن الأداء
                            </h3>
                            <ChartContainer
                               config={radarConfig}
@@ -468,20 +395,15 @@ const History = () => {
                            >
                               <RadarChart data={radarData}>
                                  <PolarGrid />
-                                 <PolarAngleAxis
-                                    dataKey="category"
-                                    tick={{ fontSize: 11 }}
-                                 />
-                                 <PolarRadiusAxis
-                                    domain={[0, 100]}
-                                    tick={{ fontSize: 10 }}
-                                 />
+                                 <PolarAngleAxis dataKey="category" tick={{ fontSize: 11 }} />
+                                 <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
                                  <Radar
+                                    isAnimationActive={false}
                                     name="النسبة"
                                     dataKey="value"
                                     stroke="hsl(var(--accent))"
                                     fill="hsl(var(--accent))"
-                                    fillOpacity={0.5}
+                                    fillOpacity={0.4}
                                     strokeWidth={2}
                                  />
                               </RadarChart>
@@ -491,79 +413,68 @@ const History = () => {
                   </div>
 
                   {/* Table */}
-                  <div className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm">
-                     <div className="px-5 py-4 border-b border-border bg-gradient-to-l from-primary/5 to-transparent">
-                        <h3 className="text-base font-bold text-foreground">
-                           📋 السجل التفصيلي
+                  <div className="surface overflow-hidden">
+                     <div className="px-5 py-4 border-b border-border/30">
+                        <h3 className="text-base font-black text-foreground">
+                           السجل التفصيلي
                         </h3>
                      </div>
-                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                     <div className="table-scroll overflow-x-auto">
+                        <table className="history-table w-full text-sm">
                            <thead>
-                              <tr className="border-b border-border bg-muted/30">
-                                 <th className="text-right p-4 text-xs text-muted-foreground font-bold">
-                                    التاريخ
-                                 </th>
-                                 <th className="text-center p-4 text-xs text-muted-foreground font-bold">
-                                    الإنجاز
-                                 </th>
-                                 <th className="text-center p-4 text-xs text-muted-foreground font-bold">
-                                    النقاط
-                                 </th>
-                                 <th className="text-center p-4 text-xs text-muted-foreground font-bold">
-                                    القرآن
-                                 </th>
-                                 <th className="text-center p-4 text-xs text-muted-foreground font-bold">
-                                    النوم
-                                 </th>
+                              <tr className="border-b border-border/30 bg-secondary/20">
+                                 <th className="text-right p-4 text-xs text-muted-foreground font-black">التاريخ</th>
+                                 <th className="text-center p-4 text-xs text-muted-foreground font-black">الصيام</th>
+                                 <th className="text-center p-4 text-xs text-muted-foreground font-black">الإنجاز</th>
+                                 <th className="text-center p-4 text-xs text-muted-foreground font-black">النقاط</th>
+                                 <th className="text-center p-4 text-xs text-muted-foreground font-black">القرآن</th>
+                                 <th className="text-center p-4 text-xs text-muted-foreground font-black">النوم</th>
                               </tr>
                            </thead>
                            <tbody>
-                              {rows.map((row) => (
+                              {records.map(({ date, fasting, hasReflection, activity }) => (
                                  <tr
-                                    key={row.date}
-                                    className={`border-b border-border last:border-0 hover:bg-muted/20 transition-colors ${
-                                       row.date === bestDay
-                                          ? "bg-accent/10"
-                                          : ""
+                                    key={date}
+                                    className={`border-b border-border/20 last:border-0 hover:bg-secondary/20 transition-colors ${
+                                       date === bestDay ? "bg-primary/5" : ""
                                     }`}
                                  >
-                                    <td className="p-4 text-foreground font-medium">
-                                       {formatDate(row.date)}
-                                       {row.date === bestDay && (
-                                          <span className="mr-2 text-xs text-accent font-bold">
-                                             ⭐
-                                          </span>
-                                       )}
+                                    <td className="p-4 text-foreground font-bold">
+                                       <Link to={"/?date=" + date} className="record-link">{formatDate(date)}</Link>
+                                       {date === bestDay && <Star className="record-star" size={13} aria-label="أفضل يوم" />}
+                                       {hasReflection && <Link to={"/?date=" + date + "#daily-reflection"} className="record-reflection"><BookOpenText size={13} aria-hidden="true" /> قراءة التأمّل</Link>}
+                                    </td>
+                                    <td className="p-4 text-center">
+                                       {fasting ? <span className={"fasting-status " + fasting}>{fastingLabels[fasting]}</span> : "—"}
                                     </td>
                                     <td className="p-4 text-center">
                                        <span
-                                          className={`font-bold ${
-                                             row.completion === 100
+                                          className={`font-black ${
+                                             activity?.completion === 100
                                                 ? "text-accent"
-                                                : row.completion >= 80
+                                                : (activity?.completion ?? 0) >= 80
                                                   ? "text-primary"
                                                   : "text-muted-foreground"
                                           }`}
                                        >
-                                          {row.completion}%
+                                          {activity ? activity.completion + "%" : "—"}
                                        </span>
                                     </td>
                                     <td className="p-4 text-center">
-                                       <span className="font-bold text-foreground">
-                                          {Math.round(row.total)}
+                                       <span className="font-black text-foreground">
+                                          {activity ? Math.round(activity.total) : "—"}
                                        </span>
-                                       {row.bonus > 0 && (
-                                          <span className="text-xs text-highlight mr-1.5 font-bold">
-                                             +{Math.round(row.bonus)}
+                                       {activity && activity.bonus > 0 && (
+                                          <span className="text-xs text-highlight mr-1.5 font-black">
+                                             +{Math.round(activity.bonus)}
                                           </span>
                                        )}
                                     </td>
-                                    <td className="p-4 text-center text-muted-foreground font-medium">
-                                       {row.pages} ص
+                                    <td className="p-4 text-center text-muted-foreground font-bold">
+                                       {activity ? activity.pages + " ص" : "—"}
                                     </td>
-                                    <td className="p-4 text-center text-muted-foreground font-medium">
-                                       {row.hours} س
+                                    <td className="p-4 text-center text-muted-foreground font-bold">
+                                       {activity ? activity.hours + " س" : "—"}
                                     </td>
                                  </tr>
                               ))}
@@ -574,9 +485,8 @@ const History = () => {
                </>
             )}
 
-            <div className="h-8" />
          </div>
-      </div>
+      </AppShell>
    );
 };
 
@@ -587,14 +497,11 @@ const StatCard = ({
 }: {
    label: string;
    value: string;
-   icon?: string;
+   icon: React.ReactNode;
 }) => (
-   <div className="bg-card rounded-2xl border-2 border-border p-4 text-center shadow-sm hover:shadow-md transition-all hover:border-primary/30">
-      {icon && <div className="text-2xl mb-2">{icon}</div>}
-      <p className="text-xs text-muted-foreground font-bold mb-1.5 uppercase tracking-wide">
-         {label}
-      </p>
-      <p className="text-xl font-black text-foreground">{value}</p>
+   <div className="surface stat-tile">
+      <span className="section-icon" aria-hidden="true">{icon}</span>
+      <div><p className="stat-label">{label}</p><strong className="stat-value">{value}</strong></div>
    </div>
 );
 

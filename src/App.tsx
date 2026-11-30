@@ -5,13 +5,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { isAuthenticated, isAdmin, checkAndPromoteAdmins } from "./lib/auth";
 import Index from "./pages/Index";
-import History from "./pages/History";
 import Login from "./pages/Login";
-import Admin from "./pages/Admin";
 import NotFound from "./pages/NotFound";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 const queryClient = new QueryClient();
+const History = lazy(() => import("./pages/History"));
+const Admin = lazy(() => import("./pages/Admin"));
 
 // Protected Route Component
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -53,7 +53,9 @@ const App = () => {
                      path="/history"
                      element={
                         <ProtectedRoute>
-                           <History />
+                           <Suspense fallback={<p className="p-6" role="status">جارٍ تحميل السجل…</p>}>
+                              <History />
+                           </Suspense>
                         </ProtectedRoute>
                      }
                   />
@@ -61,7 +63,9 @@ const App = () => {
                      path="/admin"
                      element={
                         <AdminRoute>
-                           <Admin />
+                           <Suspense fallback={<p className="p-6" role="status">جارٍ تحميل لوحة الإدارة…</p>}>
+                              <Admin />
+                           </Suspense>
                         </AdminRoute>
                      }
                   />

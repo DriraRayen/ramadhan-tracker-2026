@@ -1,8 +1,9 @@
-import { useEffect, useState, useMemo } from "react";
+import AppShell from "../components/AppShell";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { isAdmin, getAllUsers, getCurrentUser, User } from "../lib/auth";
+import { isAdmin, getAllUsers } from "../lib/auth";
 import { loadAllDaysForUserAsync } from "../lib/storage";
-import { calculateScoreDetailed, DayData } from "../lib/scoring";
+import { calculateScoreDetailed, hasDayLog, hasWorshipLog, type DayData } from "../lib/scoring";
 import { USE_SUPABASE } from "../lib/supabase";
 
 interface UserStats {
@@ -38,7 +39,7 @@ const Admin = () => {
          const allDays = await loadAllDaysForUserAsync(
             USE_SUPABASE ? user.id || user.username : user.username,
          );
-         const days = Object.entries(allDays);
+         const days = Object.entries(allDays).filter(([, day]) => hasDayLog(day));
 
          if (days.length === 0) {
             allStats.push({
@@ -55,9 +56,12 @@ const Admin = () => {
 
          let totalCompletion = 0;
          let totalScore = 0;
+         let scoredDays = 0;
          let bestDay: { date: string; score: number } = { date: "", score: 0 };
 
          days.forEach(([date, data]: [string, DayData]) => {
+            if (!hasWorshipLog(data)) return;
+            scoredDays++;
             const result = calculateScoreDetailed(data);
             totalCompletion += result.completionPct;
             totalScore += result.totalScore;
@@ -71,7 +75,7 @@ const Admin = () => {
             username: user.username,
             displayName: user.displayName,
             totalDays: days.length,
-            avgCompletion: Math.round(totalCompletion / days.length),
+            avgCompletion: Math.round(totalCompletion / (scoredDays || 1)),
             totalScore: Math.round(totalScore),
             bestDay: bestDay.date,
             bestDayScore: Math.round(bestDay.score),
@@ -90,31 +94,18 @@ const Admin = () => {
       return d.toLocaleDateString("ar-SA", { month: "short", day: "numeric" });
    };
 
-   const currentUser = getCurrentUser();
-
    return (
-      <div className="min-h-screen bg-background">
-         <div className="max-w-6xl mx-auto px-4 py-6">
-            {/* Header */}
-            <div className="flex items-center justify-between mb-6">
+      <AppShell>
+         <div className="page-wrap">
+            <header className="page-heading">
                <div>
-                  <h1 className="text-2xl font-bold text-foreground">
-                     👑 لوحة الإدارة
-                  </h1>
-                  <p className="text-sm text-muted-foreground">
-                     مرحباً، {currentUser?.displayName}
-                  </p>
+                  <h1>لوحة الإدارة</h1>
+                  <p>تابع نشاط المستخدمين وترتيبهم حسب النقاط.</p>
                </div>
-               <button
-                  onClick={() => navigate("/")}
-                  className="text-sm font-medium text-primary hover:text-primary/80 px-4 py-2 rounded-lg bg-secondary transition-colors"
-               >
-                  🏠 الصفحة الرئيسية
-               </button>
-            </div>
+            </header>
 
             {/* Stats Summary */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div className="stats-grid">
                <StatCard
                   label="إجمالي المستخدمين"
                   value={stats.length.toString()}
@@ -140,7 +131,7 @@ const Admin = () => {
             </div>
 
             {/* Users Leaderboard */}
-            <div className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm">
+            <div className="surface overflow-hidden">
                <div className="px-6 py-4 border-b  border-border bg-gradient-to-l from-primary/5 to-transparent">
                   <h3 className="text-lg font-bold text-foreground">
                      🏆 لوحة المتصدرين - التحدي
@@ -162,7 +153,7 @@ const Admin = () => {
                      </p>
                   </div>
                ) : (
-                  <div className="overflow-x-auto">
+                  <div className="table-scroll overflow-x-auto">
                      <table className="w-full">
                         <thead>
                            <tr className="border-b border-border bg-muted/30">
@@ -224,7 +215,7 @@ const Admin = () => {
                                              {stat.displayName}
                                              {index === 0 && (
                                                 <span
-                                                   className="text-2xl animate-bounce"
+                                                   className="text-2xl "
                                                    title="المتصدر الحالي!"
                                                 >
                                                    🏆
@@ -274,9 +265,8 @@ const Admin = () => {
                )}
             </div>
 
-            <div className="h-8" />
          </div>
-      </div>
+      </AppShell>
    );
 };
 
@@ -289,7 +279,7 @@ const StatCard = ({
    value: string;
    icon: string;
 }) => (
-   <div className="bg-card rounded-2xl border-2 border-border p-4 text-center shadow-sm hover:shadow-md transition-all">
+   <div className="surface p-4 text-center">
       <div className="text-3xl mb-2">{icon}</div>
       <p className="text-xs text-muted-foreground font-bold mb-1.5 uppercase tracking-wide">
          {label}

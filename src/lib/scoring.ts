@@ -1,4 +1,12 @@
+export type FastingStatus = "fasted" | "not-fasted";
+
+export const fastingLabels: Record<FastingStatus, string> = {
+   fasted: "صمت",
+   "not-fasted": "لم أصم",
+};
+
 export interface DayData {
+   fasting?: FastingStatus | null;
    prayers: {
       fajr: boolean;
       dhuhr: boolean;
@@ -24,6 +32,16 @@ export interface DayData {
       sleptOnTime: boolean;
       hoursSleep: number;
    };
+}
+
+export function hasWorshipLog(day: DayData): boolean {
+   return day.fasting === undefined || [
+      day.prayers, day.sunnah, day.quran, day.adhkar, day.goodDeeds, day.discipline,
+   ].some((group) => Object.values(group).some(Boolean));
+}
+
+export function hasDayLog(day: DayData): boolean {
+   return Boolean(day.fasting) || hasWorshipLog(day);
 }
 
 // === New Weighted Scoring System ===

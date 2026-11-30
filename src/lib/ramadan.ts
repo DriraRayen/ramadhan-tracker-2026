@@ -1,16 +1,12 @@
 // Ramadan 2026 starts February 19, 2026 (1447 AH)
-const RAMADAN_START = new Date("2026-02-19");
+export const RAMADAN_START = "2026-02-19";
 const RAMADAN_DAYS = 30;
 
 export function getRamadanDay(date?: Date): number {
    const today = date || new Date();
-   const start = new Date(RAMADAN_START);
-   start.setHours(0, 0, 0, 0);
-   const d = new Date(today);
-   d.setHours(0, 0, 0, 0);
-
-   const diff = Math.floor((d.getTime() - start.getTime()) / 86400000) + 1;
-   return Math.max(0, Math.min(RAMADAN_DAYS, diff));
+   const calendarDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+   const day = (calendarDay - Date.parse(RAMADAN_START)) / 86400000 + 1;
+   return day >= 1 && day <= RAMADAN_DAYS ? day : 0;
 }
 
 export function getRemainingDays(date?: Date): number {

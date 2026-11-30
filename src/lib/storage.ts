@@ -3,6 +3,7 @@ import { getCurrentUser } from "./auth";
 import { supabase, USE_SUPABASE } from "./supabase";
 
 const STORAGE_KEY = "ramadan-tracker";
+const pendingDayWrites = new Map<string, Promise<void>>();
 
 function getUserStorageKey(): string {
    const user = getCurrentUser();
@@ -38,18 +39,16 @@ async function loadDayFromSupabase(dateKey: string): Promise<DayData> {
 }
 
 async function saveDayToSupabase(
+   userId: string,
    dateKey: string,
    data: DayData,
 ): Promise<void> {
    if (!supabase) return;
 
    try {
-      const user = getCurrentUser();
-      if (!user?.id) return;
-
       const { error } = await supabase.from("day_data").upsert(
          {
-            user_id: user.id,
+            user_id: userId,
             date_key: dateKey,
             data: data,
             updated_at: new Date().toISOString(),
@@ -112,12 +111,12 @@ async function loadAllDaysForUserFromSupabase(
    }
 }
 
-async function getUserGoalsFromSupabase(): Promise<UserGoals> {
-   if (!supabase) return { quranPagesTotal: 600 };
+async function getUserGoalsFromSupabase(): Promise<UserGoals | null> {
+   if (!supabase) return null;
 
    try {
       const user = getCurrentUser();
-      if (!user?.id) return { quranPagesTotal: 600 };
+      if (!user?.id) return null;
 
       const { data, error } = await supabase
          .from("user_goals")
@@ -125,10 +124,10 @@ async function getUserGoalsFromSupabase(): Promise<UserGoals> {
          .eq("user_id", user.id)
          .single();
 
-      if (error || !data) return { quranPagesTotal: 600 };
+      if (error || !data) return null;
       return { quranPagesTotal: data.quran_pages_total };
    } catch {
-      return { quranPagesTotal: 600 };
+      return null;
    }
 }
 
@@ -143,7 +142,7 @@ async function saveUserGoalsToSupabase(goals: UserGoals): Promise<void> {
          user_id: user.id,
          quran_pages_total: goals.quranPagesTotal,
          updated_at: new Date().toISOString(),
-      });
+      }, { onConflict: "user_id" });
 
       if (error) console.error("Failed to save goals to Supabase:", error);
    } catch (e) {
@@ -238,23 +237,39 @@ export function saveDay(dateKey: string, data: DayData): void {
 
    // Also save to Supabase if enabled
    if (USE_SUPABASE) {
-      saveDayToSupabase(dateKey, data);
+      const userId = getCurrentUser()?.id;
+      if (!userId) return;
+
+      const writeKey = `${userId}/${dateKey}`;
+      const previous = pendingDayWrites.get(writeKey) ?? Promise.resolve();
+      const pending = previous.then(() => saveDayToSupabase(userId, dateKey, data)).finally(() => {
+         if (pendingDayWrites.get(writeKey) === pending) pendingDayWrites.delete(writeKey);
+      });
+      pendingDayWrites.set(writeKey, pending);
    }
 }
 
 export function loadAllDays(): Record<string, DayData> {
-   // Synchronous load from cache
-   // Trigger background sync if using Supabase
-   if (USE_SUPABASE) {
-      loadAllDaysFromSupabase().then((data) => {
-         // Update localStorage cache
-         const user = getCurrentUser();
-         if (user) {
-            localStorage.setItem(getUserStorageKey(), JSON.stringify(data));
-         }
-      });
-   }
    return loadAllDaysFromLocalStorage();
+}
+
+export async function syncAllDays(): Promise<Record<string, DayData>> {
+   if (!USE_SUPABASE) return loadAllDays();
+
+   const storageKey = getUserStorageKey();
+   const cached = loadAllDays();
+   const userId = getCurrentUser()?.id;
+   const pendingDates = new Set(Object.keys(cached).filter((key) => pendingDayWrites.has(`${userId}/${key}`)));
+   const remote = await loadAllDaysFromSupabase();
+   if (getUserStorageKey() !== storageKey) return cached;
+
+   const latest = loadAllDays();
+   const merged = { ...latest, ...remote };
+   for (const [key, day] of Object.entries(latest)) {
+      if (pendingDates.has(key) || JSON.stringify(day) !== JSON.stringify(cached[key])) merged[key] = day;
+   }
+   localStorage.setItem(storageKey, JSON.stringify(merged));
+   return merged;
 }
 
 export function loadAllDaysForUser(
@@ -279,13 +294,19 @@ export async function loadAllDaysForUserAsync(
 }
 
 export function getUserGoals(): UserGoals {
-   // Synchronous load from cache
-   if (USE_SUPABASE) {
-      getUserGoalsFromSupabase().then((goals) => {
-         saveUserGoalsToLocalStorage(goals);
-      });
-   }
    return getUserGoalsFromLocalStorage();
+}
+
+export async function syncUserGoals(): Promise<UserGoals> {
+   if (!USE_SUPABASE) return getUserGoals();
+
+   const storageKey = getUserStorageKey();
+   const cached = getUserGoals();
+   const remote = await getUserGoalsFromSupabase();
+   if (remote && getUserStorageKey() === storageKey && getUserGoals().quranPagesTotal === cached.quranPagesTotal) {
+      saveUserGoalsToLocalStorage(remote);
+   }
+   return getUserGoals();
 }
 
 export function saveUserGoals(goals: UserGoals): void {
