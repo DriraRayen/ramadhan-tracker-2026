@@ -22,9 +22,9 @@ export default function ReflectionEditor({ dateKey }: { dateKey: string }) {
       <div ref={section} id="daily-reflection" className="reflection-anchor">
          <TrackingSection title="تأمّل اليوم" icon={<BookOpenText size={19} />}>
             <div className="reflection-field">
-               <label htmlFor="reflection-note">ما الذي تودّ أن تتذكّره من هذا اليوم؟</label>
+               <label htmlFor="reflection-note">ما النعمة التي انتبهت إليها اليوم؟</label>
                <textarea id="reflection-note" rows={3} maxLength={MAX_LENGTH} value={note}
-                  placeholder="اكتب تأمّلك أو دعاءً تودّ تذكّره…" aria-describedby="reflection-status"
+                  placeholder="اكتب هنا…" aria-describedby="reflection-status"
                   onChange={(event) => {
                      const next = event.target.value;
                      setNote(next);

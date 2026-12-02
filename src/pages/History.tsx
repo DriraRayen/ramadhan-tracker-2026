@@ -1,11 +1,14 @@
-import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { BookOpen, BookOpenText, CalendarDays, ChartNoAxesCombined, Moon, Star, Sunset } from "lucide-react";
 import AppShell from "../components/AppShell";
+import RamadanCalendar from "../components/RamadanCalendar";
+import ScoreDisplay from "../components/ScoreDisplay";
 import { useTrackerDays } from "../hooks/use-tracker-days";
+import { getRamadanDay } from "../lib/ramadan";
 import { loadReflections } from "../lib/reflections";
 import { calculateScoreDetailed, fastingLabels, hasDayLog, hasWorshipLog } from "../lib/scoring";
-import { getTodayKey } from "../lib/storage";
+import { getDefaultDay, getTodayKey } from "../lib/storage";
 import {
    ChartContainer,
    ChartTooltip,
@@ -32,11 +35,26 @@ const History = () => {
    const { days: allDays, loading } = useTrackerDays();
    const [reflections] = useState(loadReflections);
    const [params, setParams] = useSearchParams();
-   const period = params.get("period") === "all" ? "all" : "recent";
+   const { hash } = useLocation();
+   const scorePanel = useRef<HTMLDivElement>(null);
+   const requestedPeriod = params.get("period");
+   const period = requestedPeriod === "recent" || requestedPeriod === "all" ? requestedPeriod : "ramadan";
+   const requestedDate = params.get("date") ?? "";
+   const parsedDate = new Date(requestedDate + "T00:00:00Z");
+   const scoreDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && !Number.isNaN(parsedDate.getTime())
+      && parsedDate.toISOString().slice(0, 10) === requestedDate ? requestedDate : null;
+
+   useEffect(() => {
+      if (hash !== "#daily-score" || !scoreDate || loading) return;
+      const frame = requestAnimationFrame(() => scorePanel.current?.scrollIntoView({ block: "start" }));
+      return () => cancelAnimationFrame(frame);
+   }, [hash, loading, scoreDate]);
 
    const {
       records,
       bestDay,
+      bestScore,
+      meanScore,
       weeklyAvg,
       totalPages,
       avgSleep,
@@ -53,7 +71,10 @@ const History = () => {
       const weekStart = new Date(Date.parse(today) - 6 * dayMs).toISOString().slice(0, 10);
       const loggedDates = Object.keys(allDays).filter((date) => hasDayLog(allDays[date]));
       const dates = [...new Set([...loggedDates, ...Object.keys(reflections)])]
-         .filter((date) => period === "all" || (date >= recentStart && date <= today))
+         .filter((date) => {
+            if (period === "ramadan") return getRamadanDay(new Date(date + "T12:00:00")) > 0;
+            return period === "all" || (date >= recentStart && date <= today);
+         })
          .sort((a, b) => b.localeCompare(a));
 
       const records = dates.map((date) => {
@@ -80,9 +101,9 @@ const History = () => {
       const fastingDays = records.filter(({ fasting }) => fasting === "fasted").length;
       const reflectionDays = records.filter(({ hasReflection }) => hasReflection).length;
 
-      const bestDay =
+      const bestRecord =
          rows.length > 0
-            ? rows.reduce((a, b) => (b.total > a.total ? b : a)).date
+            ? rows.reduce((a, b) => (b.total > a.total ? b : a))
             : null;
 
       const lastWeek = rows.filter(({ date }) => date >= weekStart && date <= today);
@@ -194,7 +215,9 @@ const History = () => {
 
       return {
          records,
-         bestDay,
+         bestDay: bestRecord?.date ?? null,
+         bestScore: bestRecord?.total ?? null,
+         meanScore: rows.length ? rows.reduce((sum, row) => sum + row.total, 0) / rows.length : null,
          weeklyAvg,
          totalPages,
          avgSleep,
@@ -245,10 +268,34 @@ const History = () => {
                   <h1>سجل الإنجاز</h1>
                   <p>راجع عباداتك وصيامك وتأمّلاتك.</p>
                </div>
+            </header>
+
+            <RamadanCalendar days={allDays} loading={loading} />
+            {scoreDate && (
+               <div className="history-score" ref={scorePanel}>
+                  <div>
+                     <time dateTime={scoreDate}>{parsedDate.toLocaleDateString("ar-TN-u-ca-gregory", { dateStyle: "full", timeZone: "UTC" })}</time>
+                     <Link className="record-link" to={`/?date=${scoreDate}`}>افتح يوميّات هذا اليوم</Link>
+                  </div>
+                  {loading ? <p role="status">جارٍ تحميل الإنجاز…</p> : (
+                     <ScoreDisplay {...calculateScoreDetailed(allDays[scoreDate] ?? getDefaultDay())} />
+                  )}
+               </div>
+            )}
+
+            <div className="history-records-heading">
+               <div>
+                  <h2>الأنشطة المسجّلة</h2>
+                  {!loading && <p>{records.length} يومًا في السجل</p>}
+               </div>
                <fieldset className="segmented-control history-period surface">
                   <legend className="sr-only">الفترة المعروضة في السجل</legend>
                   <label>
-                     <input className="sr-only" type="radio" name="period" checked={period === "recent"} onChange={() => setParams({}, { replace: true })} />
+                     <input className="sr-only" type="radio" name="period" checked={period === "ramadan"} onChange={() => setParams({}, { replace: true })} />
+                     <span>رمضان</span>
+                  </label>
+                  <label>
+                     <input className="sr-only" type="radio" name="period" checked={period === "recent"} onChange={() => setParams({ period: "recent" }, { replace: true })} />
                      <span>آخر 30 يومًا</span>
                   </label>
                   <label>
@@ -256,20 +303,20 @@ const History = () => {
                      <span>كل الأيام</span>
                   </label>
                </fieldset>
-            </header>
+            </div>
 
             {loading && records.length === 0 ? (
                <div className="surface empty-state" role="status">جارٍ تحميل السجل…</div>
             ) : records.length === 0 ? (
                <div className="surface empty-state">
                   <span className="section-icon" aria-hidden="true"><CalendarDays size={24} /></span>
-                  <h2>{period === "recent" ? "لا توجد أيام مسجّلة خلال آخر 30 يومًا" : "لا توجد أيام مسجّلة"}</h2>
+                  <h2>{period === "recent" ? "لا توجد أيام مسجّلة خلال آخر 30 يومًا" :
+                     period === "ramadan" ? "لا توجد أيام مسجّلة في رمضان" : "لا توجد أيام مسجّلة"}</h2>
                   <p>سجّل عباداتك أو تأمّلاتك اليومية لعرضها هنا.</p>
                   <Link to="/" className="primary-button">اذهب إلى المتابعة اليومية</Link>
                </div>
             ) : (
                <>
-                  {/* Summary Cards */}
                   <div className="stats-grid history-stats">
                      <StatCard
                         label="أفضل يوم"
@@ -279,6 +326,16 @@ const History = () => {
                      <StatCard
                         label="متوسط آخر 7 أيام"
                         value={weeklyAvg === null ? "—" : String(weeklyAvg)}
+                        icon={<ChartNoAxesCombined size={19} />}
+                     />
+                     <StatCard
+                        label="أفضل نتيجة"
+                        value={bestScore === null ? "—" : bestScore.toFixed(1)}
+                        icon={<Star size={19} />}
+                     />
+                     <StatCard
+                        label="متوسط النقاط"
+                        value={meanScore === null ? "—" : meanScore.toFixed(1)}
                         icon={<ChartNoAxesCombined size={19} />}
                      />
                      <StatCard
@@ -461,9 +518,11 @@ const History = () => {
                                        </span>
                                     </td>
                                     <td className="p-4 text-center">
-                                       <span className="font-black text-foreground">
-                                          {activity ? Math.round(activity.total) : "—"}
-                                       </span>
+                                       {activity ? (
+                                          <Link className="record-link font-bold"
+                                             aria-label={`تفاصيل نقاط ${formatDate(date)}`}
+                                             to={`?period=${period}&date=${date}#daily-score`}>{Math.round(activity.total)}</Link>
+                                       ) : "—"}
                                        {activity && activity.bonus > 0 && (
                                           <span className="text-xs text-highlight mr-1.5 font-black">
                                              +{Math.round(activity.bonus)}

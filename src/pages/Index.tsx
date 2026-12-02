@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck, HandHeart, MoonStar, Pencil, Sparkles, Star, Sunrise, Sunset, TrendingUp, Trophy } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import AppShell from "../components/AppShell";
 import NumberInput from "../components/NumberInput";
 import ReflectionEditor from "../components/ReflectionEditor";
@@ -11,7 +11,7 @@ import { useTrackerDays } from "../hooks/use-tracker-days";
 import { getAllUsers, getCurrentUser } from "../lib/auth";
 import { getQuoteOfTheDay } from "../lib/quotes";
 import { getRamadanDay, getSpecialNightName, RAMADAN_DAYS, RAMADAN_START } from "../lib/ramadan";
-import { calculateScoreDetailed, fastingLabels, hasDayLog, hasWorshipLog, type DayData, type FastingStatus } from "../lib/scoring";
+import { calculateScoreDetailed, fastingLabels, QURAN_ESSENTIAL_PAGES, hasDayLog, hasWorshipLog, type DayData, type FastingStatus } from "../lib/scoring";
 import { getDefaultDay, getTodayKey, getUserGoals, loadAllDaysForUserAsync, saveUserGoals, syncUserGoals } from "../lib/storage";
 import { USE_SUPABASE } from "../lib/supabase";
 
@@ -31,6 +31,8 @@ const fastingOptions: { value: FastingStatus | null; label: string }[] = [
 const dateFormatter = new Intl.DateTimeFormat("ar-TN-u-ca-gregory", {
    weekday: "long", month: "long", day: "numeric", year: "numeric",
 });
+
+const arabicNumber = new Intl.NumberFormat("ar-TN-u-nu-arab");
 
 function toDateKey(date: Date) {
    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
@@ -135,7 +137,7 @@ export default function Index() {
                   <button type="button" className="icon-button" aria-label="اليوم السابق" onClick={() => moveDay(-1)}><ChevronRight size={20} /></button>
                   <label className="date-picker">
                      <CalendarDays size={17} aria-hidden="true" />
-                     <time dateTime={dateKey}>{dateFormatter.format(selectedDate)}</time>
+                     <time dateTime={dateKey} aria-live="polite">{dateFormatter.format(selectedDate)}</time>
                      <input type="date" aria-label="اختر تاريخ المتابعة" value={dateKey}
                         onChange={(event) => { if (event.target.value) selectDate(event.target.value); }} />
                   </label>
@@ -178,7 +180,7 @@ export default function Index() {
                      {!loading && <a className="mobile-score" href="#daily-score"><TrendingUp size={16} aria-hidden="true" /> <span>الإنجاز</span> <b dir="ltr">{dailyScore.completionPct}%</b></a>}
                   </header>
                   <fieldset className="tracking-stack" disabled={loading}>
-                     <TrackingSection title="الصلوات المفروضة" icon={<Sunrise size={20} />} detail={prayerCount + " من 5"}>
+                     <TrackingSection className="prayer-section" title="الصلوات المفروضة" icon={<Sunrise size={20} />} detail={prayerCount + " من 5"}>
                         {prayers.map(([key, label]) => <TrackingCheckbox key={key} label={label} checked={data.prayers[key]} onChange={(value) => change("prayers", key, value)} />)}
                      </TrackingSection>
 
@@ -198,34 +200,45 @@ export default function Index() {
                      <div className="tracking-pair">
                         <TrackingSection title="القرآن الكريم" icon={<BookOpen size={19} />}>
                            <NumberInput label="الصفحات المقروءة" value={data.quran.pages} onChange={(value) => change("quran", "pages", value)} max={604} />
-                           <p className="tracking-note">الهدف اليومي للأساسيات 20 صفحة</p>
+                           <div className="quran-daily-goal">
+                              <label htmlFor="quran-daily-progress">
+                                 <strong>{arabicNumber.format(data.quran.pages)}</strong> من {arabicNumber.format(QURAN_ESSENTIAL_PAGES)} صفحة اليوم
+                              </label>
+                              <progress id="quran-daily-progress" className="goal-progress"
+                                 value={Math.min(QURAN_ESSENTIAL_PAGES, data.quran.pages)} max={QURAN_ESSENTIAL_PAGES} />
+                           </div>
                         </TrackingSection>
                         <TrackingSection title="الأذكار" icon={<MoonStar size={19} />}>
                            {adhkar.map(([key, label]) => <TrackingCheckbox key={key} label={label} checked={data.adhkar[key]} onChange={(value) => change("adhkar", key, value)} />)}
                         </TrackingSection>
                      </div>
 
-                     <TrackingSection title="السنن والنوافل" icon={<HandHeart size={19} />}>
-                        {sunnah.map(([key, label]) => (
-                           <div key={key} className="tracking-item">
-                              <TrackingCheckbox label={label} checked={data.sunnah[key]} onChange={(value) => change("sunnah", key, value)} />
-                              {key === "taraweeh" && data.sunnah.taraweeh && (
-                                 <NumberInput label="ركعات التراويح" value={data.sunnah.taraweehRakaas} onChange={(value) => change("sunnah", "taraweehRakaas", value)} step={2} max={20} />
-                              )}
-                           </div>
-                        ))}
-                     </TrackingSection>
-
-                     <TrackingSection title="أعمال إضافية" icon={<Sparkles size={19} />} detail="نقاط إضافية">
-                        <TrackingCheckbox label="حفظ القرآن (جزء أو حزب)" checked={data.quran.memorization} onChange={(value) => change("quran", "memorization", value)} />
-                        <NumberInput label="الآيات المحفوظة" value={data.quran.verses} onChange={(value) => change("quran", "verses", value)} max={100} />
-                        <TrackingCheckbox label="صدقة" checked={data.goodDeeds.sadaqa} onChange={(value) => change("goodDeeds", "sadaqa", value)} />
-                        <TrackingCheckbox label="الدعاء والذكر" checked={data.goodDeeds.duas} onChange={(value) => change("goodDeeds", "duas", value)} />
-                        <TrackingCheckbox label="تجنّبت العادات السيئة" checked={data.discipline.noBadHabits} onChange={(value) => change("discipline", "noBadHabits", value)} />
-                        <TrackingCheckbox label="نمت مبكرًا (11:00–11:30 م)" checked={data.discipline.sleptOnTime} onChange={(value) => change("discipline", "sleptOnTime", value)} />
-                        <NumberInput label="ساعات النوم مع القيلولة" value={data.discipline.hoursSleep} onChange={(value) => change("discipline", "hoursSleep", value)} max={24} step={0.5} />
-                     </TrackingSection>
                   </fieldset>
+                  <details className="extra-worship" open>
+                     <summary>السنن والأعمال الإضافية</summary>
+                     <fieldset className="tracking-stack" disabled={loading}>
+                        <TrackingSection title="السنن والنوافل" icon={<HandHeart size={19} />}>
+                           {sunnah.map(([key, label]) => (
+                              <div key={key} className="tracking-item">
+                                 <TrackingCheckbox label={label} checked={data.sunnah[key]} onChange={(value) => change("sunnah", key, value)} />
+                                 {key === "taraweeh" && data.sunnah.taraweeh && (
+                                    <NumberInput label="ركعات التراويح" value={data.sunnah.taraweehRakaas} onChange={(value) => change("sunnah", "taraweehRakaas", value)} step={2} max={20} />
+                                 )}
+                              </div>
+                           ))}
+                        </TrackingSection>
+
+                        <TrackingSection title="أعمال إضافية" icon={<Sparkles size={19} />} detail="نقاط إضافية">
+                           <TrackingCheckbox label="حفظ القرآن (جزء أو حزب)" checked={data.quran.memorization} onChange={(value) => change("quran", "memorization", value)} />
+                           <NumberInput label="الآيات المحفوظة" value={data.quran.verses} onChange={(value) => change("quran", "verses", value)} max={100} />
+                           <TrackingCheckbox label="صدقة" checked={data.goodDeeds.sadaqa} onChange={(value) => change("goodDeeds", "sadaqa", value)} />
+                           <TrackingCheckbox label="الدعاء والذكر" checked={data.goodDeeds.duas} onChange={(value) => change("goodDeeds", "duas", value)} />
+                           <TrackingCheckbox label="تجنّبت العادات السيئة" checked={data.discipline.noBadHabits} onChange={(value) => change("discipline", "noBadHabits", value)} />
+                           <TrackingCheckbox label="نمت مبكرًا (11:00–11:30 م)" checked={data.discipline.sleptOnTime} onChange={(value) => change("discipline", "sleptOnTime", value)} />
+                           <NumberInput label="ساعات النوم مع القيلولة" value={data.discipline.hoursSleep} onChange={(value) => change("discipline", "hoursSleep", value)} max={24} step={0.5} />
+                        </TrackingSection>
+                     </fieldset>
+                  </details>
                   <ReflectionEditor key={dateKey} dateKey={dateKey} />
                </section>
 
@@ -259,7 +272,10 @@ export default function Index() {
                   </figure>
                </aside>
             </div>
-            <footer className="dashboard-footer"><CircleCheck size={16} /> يُسجَّل التقدم عند تعديل عباداتك.</footer>
+            <footer className="dashboard-footer">
+               <span><CircleCheck size={16} aria-hidden="true" /> يُسجَّل التقدم عند تعديل عباداتك.</span>
+               <Link to={`/history?date=${dateKey}${ramadanDay ? "" : "&period=all"}#daily-score`}>عرض إنجاز هذا اليوم</Link>
+            </footer>
          </div>
       </AppShell>
    );

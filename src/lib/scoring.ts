@@ -80,7 +80,7 @@ const WEIGHTS = {
    noBadHabits: 5,
 } as const;
 
-const QURAN_ESSENTIAL_PAGES = 20; // Minimum pages for 100%
+export const QURAN_ESSENTIAL_PAGES = 20; // Minimum pages for 100%
 export const BASE_MAX = 100;
 
 export interface ScoreResult {

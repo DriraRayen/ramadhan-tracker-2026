@@ -399,7 +399,7 @@
 .reflection-anchor { margin-top: 13px; scroll-margin-top: 16px; }
 .reflection-field { display: grid; gap: 7px; padding: 11px 0 8px; }
 .reflection-field label { color: var(--heading); font-weight: 800; }
-.reflection-field textarea { min-height: 96px; width: 100%; padding: 9px 10px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: var(--field-surface); resize: vertical; }
+.reflection-field textarea { min-height: 96px; width: 100%; padding: 7px 10px 5px; border: 1px solid var(--gold-border); border-radius: 10px; line-height: 30px; background: repeating-linear-gradient(to bottom, transparent 0 29px, hsl(var(--border)) 29px 30px) 0 7px / 100% 30px repeat, var(--field-surface); resize: vertical; }
 .reflection-field textarea::placeholder { color: hsl(var(--muted-foreground)); }
 .reflection-meta { display: flex; justify-content: space-between; gap: 8px; color: hsl(var(--muted-foreground)); font-size: .8rem; }
 .empty-state { display: grid; justify-items: center; text-align: center; gap: 9px; padding: 54px 16px; }
@@ -512,4 +512,66 @@
 
 @media (max-height: 500px) {
    .sidebar-decoration { visibility: hidden; min-height: 0; }
+}
+
+.prayer-section .tracking-rows { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid hsl(var(--border)); }
+.prayer-section .tracking-rows .tracking-check {
+   min-height: 66px;
+   padding-inline: 1px;
+   display: flex;
+   flex-direction: column;
+   justify-content: center;
+   gap: 4px;
+   border: 0;
+   text-align: center;
+}
+.prayer-section .tracking-rows .tracking-check + .tracking-check { border-inline-start: 1px solid hsl(var(--border)); }
+.prayer-section .tracking-check:hover { background: var(--field-surface); }
+.prayer-section .tracking-check:has(input:checked) { background: var(--green-soft); }
+.prayer-section .check-box { border-radius: 50%; }
+
+.quran-daily-goal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-block: 6px; align-items: center; min-height: 41px; color: var(--heading); font-size: .93rem; }
+.quran-daily-goal strong { color: var(--gold-ink); font-size: 1.05rem; }
+
+.extra-worship { margin-top: 13px; }
+.extra-worship summary { width: fit-content; min-height: 44px; padding: 10px 3px; cursor: pointer; color: var(--green); font-weight: 800; }
+.dashboard-footer { flex-wrap: wrap; gap: 4px 12px; }
+.dashboard-footer span { display: inline-flex; align-items: center; gap: 6px; }
+.dashboard-footer a { color: var(--green); text-decoration: underline; text-underline-offset: 4px; font-weight: 800; }
+.ramadan-calendar {
+   padding: 13px clamp(10px, 2vw, 22px) 12px;
+   margin-bottom: 24px;
+}
+.ramadan-calendar > header { display: flex; align-items: center; gap: 7px 9px; margin-bottom: 11px; color: var(--gold-ink); }
+.ramadan-calendar > header h2 { color: var(--heading); font-size: 1.32rem; }
+.ramadan-calendar > header span { margin-inline-start: auto; font-size: .9rem; }
+.ramadan-days { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); border-block-start: 1px solid hsl(var(--border)); border-inline-start: 1px solid hsl(var(--border)); }
+.ramadan-days li { border-block-end: 1px solid hsl(var(--border)); border-inline-end: 1px solid hsl(var(--border)); }
+.ramadan-days a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 45px; color: var(--heading); font-weight: 800; font-size: .95rem; }
+.ramadan-days a:hover { background: var(--field-surface); text-decoration: underline; text-underline-offset: 3px; }
+.ramadan-days a:focus-visible { outline-offset: -2px; }
+.ramadan-days a[aria-current="date"] { box-shadow: inset 0 -2px var(--gold-ink); }
+.ramadan-days a[data-fasting="fasted"] { background: var(--green-soft); }
+.ramadan-days a[data-fasting="not-fasted"] { background: var(--gold-soft); }
+.ramadan-days a:hover[data-fasting="fasted"] { background: var(--green-hover); }
+.ramadan-days a:hover[data-fasting="not-fasted"] { box-shadow: inset 0 0 0 1px var(--gold-ink); }
+.fasting-mark { display: inline-block; width: 8px; height: 8px; flex: none; border: 1px solid var(--control-border); border-radius: 50%; }
+[data-fasting="fasted"] .fasting-mark { border-color: var(--green); background: var(--green); }
+[data-fasting="not-fasted"] .fasting-mark { border-color: var(--gold-ink); border-radius: 0; transform: rotate(45deg) scale(.8); background: var(--gold-ink); }
+.calendar-legend { display: flex; flex-wrap: wrap; gap: 8px 17px; margin-top: 12px; color: hsl(var(--muted-foreground)); font-size: .87rem; }
+.calendar-legend li { display: flex; align-items: center; gap: 6px; }
+.history-score { margin-bottom: 22px; scroll-margin-top: 14px; }
+.history-score > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; font-size: .94rem; padding: 0 5px 7px; }
+.history-records-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.history-records-heading h2 { font-size: 1.3rem; color: var(--heading); }
+.history-records-heading p { color: hsl(var(--muted-foreground)); font-size: .88rem; }
+
+@media (max-width: 1100px) {
+   .ramadan-days { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+}
+
+@media (max-width: 650px) {
+   .prayer-section .tracking-rows .tracking-check { min-height: 58px; font-size: .85rem; }
+   .history-period label > span { white-space: normal; }
+   .history-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

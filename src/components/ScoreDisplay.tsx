@@ -13,7 +13,7 @@ export default function ScoreDisplay({ baseScore, bonusScore, totalScore, comple
          <div className="score-ring">
             <svg viewBox="0 0 100 100" aria-hidden="true">
                <circle cx="50" cy="50" r="41" fill="none" stroke="var(--green-soft)" strokeWidth="7" />
-               <circle cx="50" cy="50" r="41" fill="none" stroke="var(--green)" strokeWidth="7"
+               <circle visibility={completionPct ? "visible" : "hidden"} cx="50" cy="50" r="41" fill="none" stroke="var(--green)" strokeWidth="7"
                   strokeLinecap="round" strokeDasharray={circumference}
                   strokeDashoffset={circumference * (1 - completionPct / 100)}
                   transform="rotate(-90 50 50)" />
